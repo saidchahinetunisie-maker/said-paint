@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Said Paint | الرسم أونلاين مجاناً</title>
+<meta name="description" content="Said Paint: برنامج رسم أونلاين مجاني (Paint Online): فرشاة وممحاة وأشكال وتعبئة ألوان وحفظ الرسمة PNG بدون تسجيل.">
+<meta name="keywords" content="Said Paint, paint online, الرسام اونلاين, رسم اون لاين, برنامج رسم مجاني, online paint, drawing tool, draw online">
+<link rel="canonical" href="https://USERNAME.github.io/said-paint/">
+<!-- ضع هنا وسم التحقق من Google Search Console -->
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,Tahoma,sans-serif;background:#dfe5ec;color:#17212e}
+header{padding:8px 12px}h1{font-size:1.1rem;margin:0}
+.bar{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px;background:#fff;align-items:center}
+button,input{font:inherit;min-height:38px}
+button{border:1px solid #9aa8b8;background:#fff;color:inherit;border-radius:6px;padding:4px 10px;cursor:pointer}
+button[aria-pressed=true]{background:#1d4ed8;color:#fff}
+canvas{display:block;width:calc(100% - 24px);max-width:1000px;margin:12px auto;background:#fff;touch-action:none;cursor:crosshair}
+section{max-width:700px;margin:auto;padding:12px;line-height:1.8}
+:root{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+:root[data-theme=dark] body{background:#0f141b;color:#e6ebf2}
+:root[data-theme=dark] .bar{background:#18212c}
+:root[data-theme=dark] button{background:#222d3b;border-color:#43536a;color:#e6ebf2}
+:root[data-theme=dark] button[aria-pressed=true]{background:#1e40af;color:#fff}
+.bar .round{width:48px;height:48px;padding:0;border-radius:50%;font-size:1.1rem;font-weight:700}
+</style>
+</head>
+<body>
+<header><h1>Said Paint</h1></header>
+<div class="bar">
+<button id="lang" class="round" type="button" aria-label="English">EN</button>
+<button id="theme" class="round" type="button">🌙</button>
+<button data-t="pen" aria-pressed="true">فرشاة</button>
+<button data-t="eraser" aria-pressed="false">ممحاة</button>
+<button data-t="line" aria-pressed="false">خط</button>
+<button data-t="rect" aria-pressed="false">مستطيل</button>
+<button data-t="circle" aria-pressed="false">دائرة</button>
+<button data-t="fill" aria-pressed="false">تعبئة</button>
+<label>اللون <input type="color" id="color" value="#1d4ed8"></label>
+<label>الحجم <input type="range" id="size" min="1" max="60" value="6"></label>
+<button id="undo">تراجع</button><button id="redo">إعادة</button>
+<button id="clear">مسح الكل</button><button id="save">حفظ PNG</button>
+</div>
+<canvas id="c" width="1000" height="700" aria-label="لوحة الرسم"></canvas>
+<section>
+<h2>برنامج رسم أونلاين بدون تحميل</h2>
+<p>ارسم من الهاتف أو الكمبيوتر مباشرة في المتصفح. استخدم الفرشاة والأشكال وتعبئة الألوان، ثم احفظ رسمتك بصيغة PNG. رسوماتك تبقى على جهازك ولا تُرفع إلى أي خادم.</p>
+</section>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d',{willReadFrequently:true}),$=id=>document.getElementById(id);
+let tool='pen',start=null,snap,undo=[],redo=[];
+const get=()=>x.getImageData(0,0,c.width,c.height),put=d=>x.putImageData(d,0,0);
+const white=()=>{x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height)};
+const remember=()=>{undo.push(get());if(undo.length>30)undo.shift();redo=[]};
+white();
+document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{
+  tool=b.dataset.t;
+  document.querySelectorAll('[data-t]').forEach(o=>o.setAttribute('aria-pressed',o===b));
+});
+const pos=e=>{const r=c.getBoundingClientRect();return[(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height]};
+function draw(a,b){
+  x.strokeStyle=tool==='eraser'?'#fff':$('color').value;
+  x.lineWidth=+$('size').value;x.lineCap=x.lineJoin='round';
+  x.beginPath();
+  if(tool==='rect')x.rect(a[0],a[1],b[0]-a[0],b[1]-a[1]);
+  else if(tool==='circle')x.arc(a[0],a[1],Math.hypot(b[0]-a[0],b[1]-a[1]),0,7);
+  else{x.moveTo(...a);x.lineTo(...b)}
+  x.stroke();
+}
+function fill([px,py]){
+  const img=get(),d=img.data,w=c.width,h=c.height;
+  const p=new Uint32Array(d.buffer),s=(py|0)*w+(px|0),old=p[s];
+  const n=parseInt($('color').value.slice(1),16);
+  const col=new Uint32Array(new Uint8Array([n>>16,n>>8&255,n&255,255]).buffer)[0];
+  if(old===col)return;
+  const q=[s];p[s]=col;
+  while(q.length){
+    const i=q.pop(),X=i%w;
+    for(const j of [X>0?i-1:-1,X<w-1?i+1:-1,i-w,i+w])
+      if(j>=0&&j<w*h&&p[j]===old){p[j]=col;q.push(j)}
+  }
+  put(img);
+}
+c.onpointerdown=e=>{
+  if(!e.isPrimary||e.button!==0)return;
+  c.setPointerCapture(e.pointerId);remember();
+  const p=pos(e);
+  if(tool==='fill')return fill(p);
+  start=p;snap=get();
+  if(tool==='pen'||tool==='eraser')draw(p,p);
+};
+c.onpointermove=e=>{
+  if(!start||!e.isPrimary)return;
+  const p=pos(e);
+  if(tool==='pen'||tool==='eraser'){draw(start,p);start=p}
+  else{put(snap);draw(start,p)}
+};
+c.onpointerup=c.onpointercancel=()=>start=null;
+const step=(from,to)=>{if(from.length){to.push(get());put(from.pop())}};
+$('undo').onclick=()=>step(undo,redo);
+$('redo').onclick=()=>step(redo,undo);
+$('clear').onclick=()=>{remember();white()};
+$('save').onclick=()=>{const a=document.createElement('a');a.download='drawing.png';a.href=c.toDataURL();a.click()};
+const EN={pen:'Brush',eraser:'Eraser',line:'Line',rect:'Rectangle',circle:'Circle',fill:'Fill',undo:'Undo',redo:'Redo',clear:'Clear all',save:'Save PNG'};
+const texts=[];
+const add=(el,en)=>el&&texts.push([el,el.textContent,en]);
+document.querySelectorAll('[data-t]').forEach(b=>add(b,EN[b.dataset.t]));
+['undo','redo','clear','save'].forEach(i=>add($(i),EN[i]));
+add($('color').parentNode.firstChild,'Color ');
+add($('size').parentNode.firstChild,'Size ');
+add(document.querySelector('h2'),'Online drawing tool, no download');
+add(document.querySelector('section p'),'Draw on your phone or computer right in the browser. Use the brush, shapes and color fill, then save your drawing as a PNG. Your drawings stay on your device and are not uploaded to any server.');
+const arTitle=document.title;
+const root=document.documentElement;
+function themeLabel(){
+  const dark=root.dataset.theme==='dark',en=root.lang==='en';
+  const t=dark?(en?'Light mode':'الوضع الفاتح'):(en?'Dark mode':'الوضع الليلي');
+  $('theme').textContent=dark?'☀️':'🌙';
+  $('theme').title=t;$('theme').setAttribute('aria-label',t);
+}
+function setTheme(t){root.dataset.theme=t;themeLabel()}
+$('theme').onclick=()=>{
+  const t=root.dataset.theme==='dark'?'light':'dark';
+  setTheme(t);
+  try{localStorage.setItem('theme',t)}catch(e){}
+};
+let saved;try{saved=localStorage.getItem('theme')}catch(e){}
+setTheme(saved||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));
+function setLang(l){
+  const en=l==='en';
+  document.documentElement.lang=l;
+  document.documentElement.dir=en?'ltr':'rtl';
+  texts.forEach(([el,ar,e])=>el.textContent=en?e:ar);
+  document.title=en?'Said Paint - Free Paint Online':arTitle;
+  c.setAttribute('aria-label',en?'Drawing canvas':'لوحة الرسم');
+  $('lang').textContent=en?'ع':'EN';
+  $('lang').setAttribute('aria-label',en?'العربية':'English');
+  themeLabel();
+  try{localStorage.setItem('lang',l)}catch(e){}
+}
+$('lang').onclick=()=>setLang(document.documentElement.lang==='ar'?'en':'ar');
+try{if(localStorage.getItem('lang')==='en')setLang('en')}catch(e){}
+</script>
+</body>
+</html>
